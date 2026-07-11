@@ -13,7 +13,7 @@ ARG REPO_BRANCH=master
 
 # ============== Stage 1: Build ==============
 # Dùng rust:stable vì deps cần rustc >= 1.95 (sysinfo 0.39, slint 1.17, ratatui 0.30)
-FROM rust:stable-bookworm AS builder
+FROM rust:stable AS builder
 
 ARG REPO_URL
 ARG REPO_BRANCH
