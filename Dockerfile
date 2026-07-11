@@ -1,7 +1,8 @@
 # =============================================================================
 # Stream Server — Docker Image (libtorrent + Jellyfin FFmpeg)
 #
-# Tự clone source từ GitHub, build từ source, chạy headless server.
+# Cả build và runtime đều dùng Debian trixie (13) để match glibc.
+# rust:stable = Debian trixie (glibc 2.40).
 #
 # Build:   docker build -t stream-server .
 # Run:     docker run -d -p 11470:11470 --name stream-server stream-server
@@ -12,24 +13,25 @@ ARG REPO_URL=https://github.com/perpetus/stream-server.git
 ARG REPO_BRANCH=master
 
 # ============== Stage 1: Build ==============
-# Dùng rust:stable vì deps cần rustc >= 1.95 (sysinfo 0.39, slint 1.17, ratatui 0.30)
+# rust:stable = Debian trixie (glibc 2.40, Rust 1.97)
+# deps cần rustc >= 1.95 (sysinfo 0.39, slint 1.17, ratatui 0.30)
 FROM rust:stable AS builder
 
 ARG REPO_URL
 ARG REPO_BRANCH
 
-# ── System deps ──
+# ── System deps (Debian trixie) ──
 # Core:
-#   build-essential (g++)        C++17 compiler cho cxx-build, autocxx, cc
+#   build-essential (g++)        C++17 compiler
 #   pkg-config                   locate headers
 #   libssl-dev                   OpenSSL (TORRENT_USE_OPENSSL)
 #   git                          build.rs embed git SHA
 #   libclang-dev                 autocxx/bindgen (async-rar, async-sevenz)
 # Torrent:
-#   libtorrent-rasterbar-dev     C++ torrent engine (pkg-config >= 2.0)
-#   libboost-dev                 Boost headers (libtorrent dep)
+#   libtorrent-rasterbar-dev     C++ torrent engine (>= 2.0)
+#   libboost-dev                 Boost headers
 # Desktop/tray:
-#   libgtk-3-dev                 tao windowing backend on Linux
+#   libgtk-3-dev                 tao windowing backend
 #   libayatana-appindicator3-dev system tray icon
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
@@ -48,19 +50,19 @@ WORKDIR /src
 RUN git clone --depth 1 --branch ${REPO_BRANCH} ${REPO_URL} .
 
 # ── Build ──
-# Default features = libtorrent backend (C++ FFI via cxx)
 RUN cargo build --release --bin server
 
 # ============== Stage 2: Runtime ==============
-FROM debian:bookworm-slim AS runtime
+# Phải cùng Debian version với build stage để match glibc
+FROM debian:trixie-slim AS runtime
 
-# ── Runtime shared libs ──
+# ── Runtime shared libs (Debian trixie) ──
 # Torrent:
-#   libtorrent-rasterbar2.0      shared .so
-#   libboost-*1.74.0             Boost runtime
+#   libtorrent-rasterbar2.0t64   shared .so (t64 = time64 transition on trixie)
+#   libboost-*1.83.0             Boost 1.83 runtime
 # Crypto:
 #   libssl3                      OpenSSL runtime
-# Desktop/tray (linked into binary by tao + tray-icon):
+# Desktop/tray:
 #   libgtk-3-0                   GTK3
 #   libglib2.0-0                 GLib
 #   libayatana-appindicator3-1   tray icon
@@ -69,11 +71,11 @@ FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     libssl3 \
-    libtorrent-rasterbar2.0 \
-    libboost-system1.74.0 \
-    libboost-filesystem1.74.0 \
-    libboost-chrono1.74.0 \
-    libboost-atomic1.74.0 \
+    libtorrent-rasterbar2.0t64 \
+    libboost-system1.83.0 \
+    libboost-filesystem1.83.0 \
+    libboost-chrono1.83.0 \
+    libboost-atomic1.83.0 \
     libgtk-3-0 \
     libglib2.0-0 \
     libayatana-appindicator3-1 \
@@ -86,7 +88,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG JELLYFIN_FFMPEG_VERSION=7.1.4-3
 RUN apt-get update \
     && apt-get install -y --no-install-recommends wget \
-    && wget -q "https://repo.jellyfin.org/files/ffmpeg/debian/latest-7.x/amd64/jellyfin-ffmpeg7_${JELLYFIN_FFMPEG_VERSION}-bookworm_amd64.deb" \
+    && wget -q "https://repo.jellyfin.org/files/ffmpeg/debian/latest-7.x/amd64/jellyfin-ffmpeg7_${JELLYFIN_FFMPEG_VERSION}-trixie_amd64.deb" \
         -O /tmp/jellyfin-ffmpeg.deb \
     && dpkg -i /tmp/jellyfin-ffmpeg.deb || apt-get install -fy --no-install-recommends \
     && rm -f /tmp/jellyfin-ffmpeg.deb \
