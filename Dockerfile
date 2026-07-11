@@ -2,7 +2,7 @@
 # Stream Server — Docker Image (libtorrent + Jellyfin FFmpeg)
 #
 # Cả build và runtime đều dùng Debian trixie (13) để match glibc.
-# rust:stable = Debian trixie (glibc 2.40).
+# Debian trixie (13, glibc 2.40) on both stages for ABI compatibility.
 #
 # Build:   docker build -t stream-server .
 # Run:     docker run -d -p 11470:11470 --name stream-server stream-server
@@ -13,9 +13,8 @@ ARG REPO_URL=https://github.com/perpetus/stream-server.git
 ARG REPO_BRANCH=master
 
 # ============== Stage 1: Build ==============
-# rust:stable = Debian trixie (glibc 2.40, Rust 1.97)
-# deps cần rustc >= 1.95 (sysinfo 0.39, slint 1.17, ratatui 0.30)
-FROM rust:stable AS builder
+# Debian trixie (glibc 2.40), Rust 1.97 — deps need rustc >= 1.95
+FROM rust:1.97-trixie AS builder
 
 ARG REPO_URL
 ARG REPO_BRANCH
