@@ -1,0 +1,36 @@
+version: "3.8"
+
+services:
+  stream-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        REPO_URL: https://github.com/perpetus/stream-server.git
+        REPO_BRANCH: master
+        RUST_VERSION: "1.85"
+    container_name: stream-server
+    restart: unless-stopped
+    ports:
+      - "11470:11470"    # HTTP API + streaming
+      # Uncomment for BitTorrent DHT/incoming connections:
+      # - "6881:6881"
+      # - "6881:6881/udp"
+    volumes:
+      - stream-data:/app/data
+    environment:
+      - RUST_LOG=info
+    # Uncomment for direct network access (better for torrent peers):
+    # network_mode: host
+    #
+    # Uncomment for NVIDIA GPU HW transcoding:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+volumes:
+  stream-data:

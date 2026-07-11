@@ -1,0 +1,10 @@
+# Exclude from Docker build context (speeds up build)
+.github/
+docs/
+icons/
+*.md
+*.AppImage
+*.msi
+*.deb
+LICENSE
+.git/

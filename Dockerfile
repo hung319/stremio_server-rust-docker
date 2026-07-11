@@ -1,31 +1,37 @@
 # =============================================================================
-# Stream Server Dockerfile (libtorrent + Jellyfin FFmpeg)
+# Stream Server — Docker Image (libtorrent + Jellyfin FFmpeg)
 #
-# Requires: Rust ≥ 1.85 (edition 2024), glibc ≥ 2.36 (Debian bookworm+)
+# Tự clone source từ GitHub, build từ source, chạy headless server.
+#
 # Build:   docker build -t stream-server .
 # Run:     docker run -d -p 11470:11470 --name stream-server stream-server
+# Compose: docker-compose up -d
 # =============================================================================
 
-# --------------- Stage 1: Build ---------------
-# Rust 1.85+ required: server/enginefs/libtorrent-sys/async-rar use edition 2024
-FROM rust:1.85-bookworm AS builder
+# ── Build args (tùy chỉnh repo/branch nếu cần) ──
+ARG REPO_URL=https://github.com/perpetus/stream-server.git
+ARG REPO_BRANCH=master
+ARG RUST_VERSION=1.85
 
-# ── Build-time system libraries ──
+# ============== Stage 1: Build ==============
+FROM rust:${RUST_VERSION}-bookworm AS builder
+
+ARG REPO_URL
+ARG REPO_BRANCH
+
+# ── System deps ──
 # Core:
-#   pkg-config, libssl-dev        : locate headers / OpenSSL
-#   g++ (build-essential)         : C++17 compiler for cxx-build + autocxx + cc
-#   git                           : build.rs embeds git SHA
-#   libclang-dev                  : autocxx/bindgen (async-rar, async-sevenz need libclang)
-#
+#   build-essential (g++)        C++17 compiler cho cxx-build, autocxx, cc
+#   pkg-config                   locate headers
+#   libssl-dev                   OpenSSL (TORRENT_USE_OPENSSL)
+#   git                          build.rs embed git SHA
+#   libclang-dev                 autocxx/bindgen (async-rar, async-sevenz)
 # Torrent:
-#   libtorrent-rasterbar-dev      : C++ torrent engine (pkg-config >= 2.0)
-#   libboost-dev                  : Boost headers (libtorrent dependency)
-#
-# Desktop/tray (tao + tray-icon):
-#   libgtk-3-dev                  : GTK3 headers/libs (tao windowing backend on Linux)
-#   libayatana-appindicator3-dev  : system tray icon support
-#
-# Note: libfuse2 is only needed for AppImage building, not Docker.
+#   libtorrent-rasterbar-dev     C++ torrent engine (pkg-config >= 2.0)
+#   libboost-dev                 Boost headers (libtorrent dep)
+# Desktop/tray:
+#   libgtk-3-dev                 tao windowing backend on Linux
+#   libayatana-appindicator3-dev system tray icon
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     pkg-config \
@@ -38,42 +44,29 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libayatana-appindicator3-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# ── Clone source ──
 WORKDIR /src
+RUN git clone --depth 1 --branch ${REPO_BRANCH} ${REPO_URL} .
 
-# --- Layer cache: copy manifests first, then source ---
-COPY Cargo.toml Cargo.lock ./
-COPY server/Cargo.toml server/Cargo.toml
-COPY enginefs/Cargo.toml enginefs/Cargo.toml
-COPY stremio-runtime-stub/Cargo.toml stremio-runtime-stub/Cargo.toml
-COPY updater-helper/Cargo.toml updater-helper/Cargo.toml
-COPY settings-gui/Cargo.toml settings-gui/Cargo.toml
-COPY bindings/async-rar/Cargo.toml bindings/async-rar/Cargo.toml
-COPY bindings/libtorrent-sys/Cargo.toml bindings/libtorrent-sys/Cargo.toml
-COPY bindings/async-sevenz/Cargo.toml bindings/async-sevenz/Cargo.toml
-
-COPY . .
-
-# Build release binary (default features = libtorrent backend)
+# ── Build ──
+# Default features = libtorrent backend (C++ FFI via cxx)
 RUN cargo build --release --bin server
 
-# --------------- Stage 2: Runtime ---------------
+# ============== Stage 2: Runtime ==============
 FROM debian:bookworm-slim AS runtime
 
-# ── Runtime shared libraries ──
-# Torrent engine:
-#   libtorrent-rasterbar2.0      : shared .so for libtorrent
-#   libboost-*1.74.0             : Boost runtime (libtorrent needs these)
-#
+# ── Runtime shared libs ──
+# Torrent:
+#   libtorrent-rasterbar2.0      shared .so
+#   libboost-*1.74.0             Boost runtime
 # Crypto:
-#   libssl3                      : OpenSSL runtime
-#
-# Desktop/tray (tao + tray-icon linked into binary):
-#   libgtk-3-0                   : GTK3 runtime
-#   libglib2.0-0                 : GLib (GTK dependency)
-#   libayatana-appindicator3-1   : tray icon runtime
-#
-# Utilities:
-#   curl                         : healthcheck endpoint
+#   libssl3                      OpenSSL runtime
+# Desktop/tray (linked into binary by tao + tray-icon):
+#   libgtk-3-0                   GTK3
+#   libglib2.0-0                 GLib
+#   libayatana-appindicator3-1   tray icon
+# Util:
+#   curl                         healthcheck
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     libssl3 \
@@ -90,7 +83,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # ── Jellyfin FFmpeg 7.x ──
 # Same build Stremio server.js uses. Extra codecs (HEVC/VP9/AV1),
-# HLS optimizations. Installs to /usr/lib/jellyfin-ffmpeg/.
+# HLS optimizations. Installed to /usr/lib/jellyfin-ffmpeg/.
 ARG JELLYFIN_FFMPEG_VERSION=7.1.4-3
 RUN apt-get update \
     && apt-get install -y --no-install-recommends wget \
@@ -101,7 +94,7 @@ RUN apt-get update \
     && apt-get purge -y wget && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 
-# Symlink so ffmpeg/ffprobe are in PATH (stream-server shells out to them)
+# Symlink ffmpeg/ffprobe into PATH (stream-server shells out to them)
 RUN ln -sf /usr/lib/jellyfin-ffmpeg/ffmpeg   /usr/local/bin/ffmpeg \
     && ln -sf /usr/lib/jellyfin-ffmpeg/ffprobe  /usr/local/bin/ffprobe \
     && ln -sf /usr/lib/jellyfin-ffmpeg/ffplay   /usr/local/bin/ffplay
