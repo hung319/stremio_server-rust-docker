@@ -5,16 +5,15 @@
 #
 # Build:   docker build -t stream-server .
 # Run:     docker run -d -p 11470:11470 --name stream-server stream-server
-# Compose: docker-compose up -d
 # =============================================================================
 
-# ── Build args (tùy chỉnh repo/branch nếu cần) ──
+# ── Build args ──
 ARG REPO_URL=https://github.com/perpetus/stream-server.git
 ARG REPO_BRANCH=master
-ARG RUST_VERSION=1.85
 
 # ============== Stage 1: Build ==============
-FROM rust:${RUST_VERSION}-bookworm AS builder
+# Dùng rust:stable vì deps cần rustc >= 1.95 (sysinfo 0.39, slint 1.17, ratatui 0.30)
+FROM rust:stable-bookworm AS builder
 
 ARG REPO_URL
 ARG REPO_BRANCH
