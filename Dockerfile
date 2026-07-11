@@ -14,7 +14,7 @@ ARG REPO_BRANCH=master
 
 # ============== Stage 1: Build ==============
 # Debian trixie (glibc 2.40), Rust 1.97 — deps need rustc >= 1.95
-FROM rust:1.97-trixie AS builder
+FROM rust:latest AS builder
 
 ARG REPO_URL
 ARG REPO_BRANCH
