@@ -116,4 +116,5 @@ USER streamserver
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -sf http://localhost:11470/heartbeat || exit 1
 
-ENTRYPOINT ["/app/stream-server"]
+# --no-tray: headless mode, skips tao/GTK tray initialization (no display server needed)
+ENTRYPOINT ["/app/stream-server", "--no-tray"]
